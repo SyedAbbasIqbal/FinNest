@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FinNest Dashboard - Quick expense insights">
+  <title>FinNest - Dashboard</title>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <div id="loading-overlay" class="loading-overlay hidden" aria-hidden="true">
+    <div class="spinner" role="status"><span class="sr-only">Loading...</span></div>
+  </div>
+
+  <div id="app-nav"></div>
+
+  <main class="page-content container">
+    <div class="page-header">
+      <h1>Dashboard</h1>
+      <p>Quick overview of your spending</p>
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-card highlight">
+        <div class="summary-label">Today</div>
+        <div id="total-today" class="summary-value">₹0.00</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">This Week</div>
+        <div id="total-week" class="summary-value">₹0.00</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">This Month</div>
+        <div id="total-month" class="summary-value">₹0.00</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">This Year</div>
+        <div id="total-year" class="summary-value">₹0.00</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">Overall</div>
+        <div id="total-overall" class="summary-value">₹0.00</div>
+      </div>
+    </div>
+
+    <section class="recent-section">
+      <div class="section-header">
+        <h2>Recent Expenses</h2>
+        <span class="expense-count">Last 5</span>
+      </div>
+      <ul id="recent-list" class="recent-list"></ul>
+      <div id="recent-empty" class="empty-state hidden">
+        <div class="empty-state-icon">📭</div>
+        <p>No expenses yet. Add your first expense from the Expenses page.</p>
+      </div>
+    </section>
+
+    <section class="charts-section">
+      <div class="chart-card">
+        <h3>Daily Spending Trend</h3>
+        <div class="chart-container">
+          <canvas id="daily-chart" aria-label="Daily spending line chart"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Monthly Spending</h3>
+        <div class="chart-container">
+          <canvas id="monthly-chart" aria-label="Monthly spending bar chart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth-guard.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>
