@@ -1,0 +1,77 @@
+
+/* =================================
+   FINNEST REPORTS - CHART STYLES
+   Separate stylesheet
+================================= */
+
+.charts-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  width: 100%;
+  margin: 24px 0;
+}
+
+#general-chart-section {
+  display: block;
+}
+
+#general-chart-section .chart-card {
+  width: 100%;
+}
+
+.chart-card {
+  min-width: 0;
+  padding: 22px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.chart-card h3 {
+  margin: 0 0 18px;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 340px;
+  min-height: 260px;
+}
+
+.chart-container canvas {
+  max-width: 100%;
+}
+
+#month-charts-section .chart-container {
+  height: 320px;
+}
+
+/* Tablet */
+
+@media (max-width: 768px) {
+  .charts-section {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin: 18px 0;
+  }
+
+  .chart-card {
+    padding: 16px;
+  }
+
+  .chart-container,
+  #month-charts-section .chart-container {
+    height: 290px;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 420px) {
+  .chart-container,
+  #month-charts-section .chart-container {
+    height: 250px;
+  }
+}

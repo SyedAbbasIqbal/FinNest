@@ -1,9 +1,11 @@
+
 const Reports = (() => {
   let filteredExpenses = [];
   let allExpenses = [];
   let currentPreset = 'all';
   let dateFrom = '';
   let dateTo = '';
+
   let dailyChart = null;
   let monthlyChart = null;
   let monthBarChart = null;
@@ -22,12 +24,19 @@ const Reports = (() => {
 
   function updateFilterUI() {
     document.querySelectorAll('.filter-chip').forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.preset === currentPreset);
+      chip.classList.toggle(
+        'active',
+        chip.dataset.preset === currentPreset
+      );
     });
 
     const customDates = document.getElementById('custom-dates');
+
     if (customDates) {
-      customDates.classList.toggle('hidden', currentPreset !== 'custom');
+      customDates.classList.toggle(
+        'hidden',
+        currentPreset !== 'custom'
+      );
     }
   }
 
@@ -43,9 +52,14 @@ const Reports = (() => {
       dateFrom = '';
       dateTo = '';
     }
+
     allExpenses = await Utils.fetchUserExpenses();
 
-    filteredExpenses = await Utils.fetchUserExpenses({ from: dateFrom || undefined, to: dateTo || undefined });
+    filteredExpenses = await Utils.fetchUserExpenses({
+      from: dateFrom || undefined,
+      to: dateTo || undefined
+    });
+
     renderAnalytics(filteredExpenses);
     renderCharts(filteredExpenses);
     renderDetailedReport(filteredExpenses);
@@ -55,406 +69,801 @@ const Reports = (() => {
     const total = Utils.sumExpenses(expenses);
     const count = expenses.length;
 
-    const uniqueDays = new Set(expenses.map((e) => e.expense_date)).size;
+    const uniqueDays = new Set(
+      expenses.map((expense) => expense.expense_date)
+    ).size;
+
     const avgDaily = uniqueDays > 0 ? total / uniqueDays : 0;
 
     let highest = 0;
     let lowest = 0;
+
     if (count > 0) {
-      const amounts = expenses.map((e) => Number(e.amount));
+      const amounts = expenses.map((expense) =>
+        Number(expense.amount)
+      );
+
       highest = Math.max(...amounts);
       lowest = Math.min(...amounts);
     }
 
     const setVal = (id, value) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = value;
+      const element = document.getElementById(id);
+      if (element) element.textContent = value;
     };
 
     setVal('stat-total', Utils.formatCurrency(total));
     setVal('stat-avg-daily', Utils.formatCurrency(avgDaily));
-    setVal('stat-highest', count > 0 ? Utils.formatCurrency(highest) : '—');
-    setVal('stat-lowest', count > 0 ? Utils.formatCurrency(lowest) : '—');
+    setVal(
+      'stat-highest',
+      count > 0 ? Utils.formatCurrency(highest) : '—'
+    );
+    setVal(
+      'stat-lowest',
+      count > 0 ? Utils.formatCurrency(lowest) : '—'
+    );
     setVal('stat-records', String(count));
   }
 
- function renderCharts(expenses) {
-  const colors = Theme.getChartColors();
+  // -------------------------------
+  // CHART HELPERS
+  // -------------------------------
 
-  const generalSection =
-    document.getElementById('general-chart-section');
-
-  const monthSection =
-    document.getElementById('month-charts-section');
-
-  if (currentPreset === 'month') {
-    if (generalSection) generalSection.style.display = 'none';
-    if (monthSection) monthSection.style.display = 'grid';
-
-    renderMonthCharts(expenses, colors);
-    return;
+  function parseLocalDate(dateString) {
+    const [year, month, day] = dateString.split('-').map(Number);
+    return new Date(year, month - 1, day);
   }
 
-  if (monthSection) monthSection.style.display = 'none';
-  if (generalSection) generalSection.style.display = 'block';
+  function toDateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
 
-  renderAnalysisChart(expenses, colors);
-}
-function renderMonthCharts(expenses, colors) {
+    return `${year}-${month}-${day}`;
+  }
 
-  const barCtx = document.getElementById('month-bar-chart');
-  const lineCtx = document.getElementById('month-line-chart');
+  function addDays(date, amount) {
+    const result = new Date(date);
+    result.setDate(result.getDate() + amount);
+    return result;
+  }
 
-  if (!barCtx || !lineCtx) return;
+  function getGradient(ctx, chartArea, colors) {
+    if (!chartArea) return colors.bar;
 
-  if (monthBarChart) monthBarChart.destroy();
-  if (monthLineChart) monthLineChart.destroy();
+    const gradient = ctx.createLinearGradient(
+      0,
+      chartArea.bottom,
+      0,
+      chartArea.top
+    );
 
-  // -------------------------------
-  // Chart 1 - Daily Expense Trend
-  // -------------------------------
+    gradient.addColorStop(0, colors.bar);
+    gradient.addColorStop(1, colors.line);
 
-  const daily = Utils.getDailyChartData(expenses);
+    return gradient;
+  }
 
- monthLineChart = new Chart(lineCtx, {
-  type: 'line',
+  function getGradientDataset(ctx, label, values, colors) {
+    return {
+      label,
+      data: values,
 
-  plugins: [ChartDataLabels],
+      backgroundColor: (context) => {
+        const chart = context.chart;
 
-  data: {
-    labels: daily.labels,
-    datasets: [{
-      label: 'Daily Expense',
-      data: daily.values,
+        return getGradient(
+          chart.ctx,
+          chart.chartArea,
+          colors
+        );
+      },
+
       borderColor: colors.line,
-      backgroundColor: colors.line + '22',
-      fill: true,
-      tension: 0.35,
-      pointRadius: 5,
-      pointHoverRadius: 7
-    }]
-  },
+      borderWidth: 1,
+      borderRadius: 7,
+      borderSkipped: false,
+      maxBarThickness: 48
+    };
+  }
 
-  options: {
-    ...Utils.getChartOptions(colors),
+  function getBarOptions(colors) {
+    const baseOptions = Utils.getChartOptions(colors);
 
-    plugins: {
-      ...Utils.getChartOptions(colors).plugins,
+    return {
+      ...baseOptions,
 
-      datalabels: {
-        anchor: 'end',
-        align: 'top',
-        color: colors.text,
+      responsive: true,
+      maintainAspectRatio: false,
 
-        font: {
-          size: 9,
-          weight: 'bold'
+      interaction: {
+        mode: 'index',
+        intersect: false
+      },
+
+      plugins: {
+        ...baseOptions.plugins,
+
+        legend: {
+          display: false
         },
 
-        formatter: (value) => value
+        tooltip: {
+          enabled: true,
+
+          callbacks: {
+            label: (context) =>
+              `${context.dataset.label}: ${Utils.formatCurrency(
+                context.raw || 0
+              )}`
+          }
+        },
+
+        datalabels: {
+          display: true,
+          anchor: 'end',
+          align: 'top',
+          color: colors.text,
+          clamp: true,
+
+          font: {
+            size: 10,
+            weight: 'bold'
+          },
+
+          formatter: (value) =>
+            Utils.formatCurrency(value)
+        }
+      },
+
+      scales: {
+        ...baseOptions.scales,
+
+        y: {
+          ...baseOptions.scales?.y,
+          beginAtZero: true,
+
+          ticks: {
+            ...baseOptions.scales?.y?.ticks,
+
+            callback: (value) =>
+              Utils.formatCurrency(value)
+          }
+        }
       }
+    };
+  }
+
+  function destroyAnalysisChart() {
+    if (analysisChart) {
+      analysisChart.destroy();
+      analysisChart = null;
     }
   }
-});
 
-  // -------------------------------
-  // Chart 2 - Monthly Comparison
-  // -------------------------------
+  function destroyMonthCharts() {
+    if (monthBarChart) {
+      monthBarChart.destroy();
+      monthBarChart = null;
+    }
 
-  const months = Utils.getMonthlyChartData(allExpenses);
-
-  monthBarChart = new Chart(barCtx, {
-    type: 'bar',
-    data: {
-      labels: months.map(m => m.label),
-      datasets: [{
-        label: 'Monthly Expense',
-        data: months.map(m => m.total),
-        backgroundColor: colors.bar + 'cc',
-        borderRadius: 6
-      }]
-    },
-    options: Utils.getChartOptions(colors)
-  });
-
-}
-
-  function renderAnalysisChart(expenses, colors) {
-  const ctx = document.getElementById('analysis-chart');
-  const title = document.getElementById('general-chart-title');
-
-  if (!ctx) return;
-
-  if (analysisChart) {
-    analysisChart.destroy();
-    analysisChart = null;
+    if (monthLineChart) {
+      monthLineChart.destroy();
+      monthLineChart = null;
+    }
   }
 
-  const data = Utils.getDailyChartData(expenses);
+  // -------------------------------
+  // MAIN CHART ROUTER
+  // -------------------------------
 
-  if (currentPreset === 'year') {
-    title.textContent = 'Yearly Expense Analysis';
+  function renderCharts(expenses) {
+    const colors = Theme.getChartColors();
 
-    const monthMap = new Map();
+    const generalSection =
+      document.getElementById('general-chart-section');
 
-    expenses.forEach((e) => {
-      const d = new Date(e.expense_date + 'T00:00:00');
+    const monthSection =
+      document.getElementById('month-charts-section');
 
-      const label = d.toLocaleDateString('en-IN', {
-        month: 'short'
-      });
+    if (monthSection) monthSection.style.display = 'none';
+    if (generalSection) generalSection.style.display = 'block';
 
-      monthMap.set(
-        label,
-        (monthMap.get(label) || 0) + Number(e.amount)
-      );
+    if (currentPreset === 'month') {
+      destroyAnalysisChart();
+
+      if (generalSection) {
+        generalSection.style.display = 'none';
+      }
+
+      if (monthSection) {
+        monthSection.style.display = 'grid';
+      }
+
+      renderMonthCharts(expenses, colors);
+      return;
+    }
+
+    destroyMonthCharts();
+
+    if (currentPreset === 'today') {
+      renderTodayChart(colors);
+    } else if (currentPreset === 'week') {
+      renderWeekChart(expenses, colors);
+    } else if (
+      currentPreset === 'year' ||
+      currentPreset === 'all'
+    ) {
+      renderYearChart(colors);
+    } else {
+      renderCustomChart(expenses, colors);
+    }
+  }
+
+  // -------------------------------
+  // TODAY CHART
+  // Yesterday / Today / Tomorrow
+  // -------------------------------
+
+  function renderTodayChart(colors) {
+    const ctx = document.getElementById('analysis-chart');
+    const title = document.getElementById('general-chart-title');
+
+    if (!ctx) return;
+
+    destroyAnalysisChart();
+
+    if (title) {
+      title.textContent =
+        'Yesterday • Today • Tomorrow Expenses';
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const dates = [
+      addDays(today, -1),
+      today,
+      addDays(today, 1)
+    ];
+
+    const labels = [
+      'Yesterday',
+      'Today',
+      'Tomorrow'
+    ];
+
+    const totals = dates.map((date) => {
+      const key = toDateKey(date);
+
+      return allExpenses
+        .filter((expense) => expense.expense_date === key)
+        .reduce(
+          (sum, expense) =>
+            sum + Number(expense.amount || 0),
+          0
+        );
     });
 
     analysisChart = new Chart(ctx, {
       type: 'bar',
+      plugins: [ChartDataLabels],
+
       data: {
-        labels: [...monthMap.keys()],
-        datasets: [{
-          label: 'Expenses',
-          data: [...monthMap.values()]
-        }]
+        labels,
+
+        datasets: [
+          getGradientDataset(
+            ctx,
+            'Daily Expense',
+            totals,
+            colors
+          )
+        ]
       },
-      options: Utils.getChartOptions(colors)
+
+      options: getBarOptions(colors)
+    });
+  }
+
+  // -------------------------------
+  // WEEK CHART
+  // Monday to Sunday
+  // -------------------------------
+
+  function renderWeekChart(expenses, colors) {
+    const ctx = document.getElementById('analysis-chart');
+    const title = document.getElementById('general-chart-title');
+
+    if (!ctx) return;
+
+    destroyAnalysisChart();
+
+    if (title) {
+      title.textContent =
+        'Weekly Expense — Day-wise Breakdown';
+    }
+
+    const range = Utils.getWeekRange();
+    const start = parseLocalDate(range.start);
+
+    const dates = Array.from(
+      { length: 7 },
+      (_, index) => addDays(start, index)
+    );
+
+    const labels = dates.map((date) =>
+      date.toLocaleDateString('en-IN', {
+        weekday: 'short'
+      })
+    );
+
+    const totals = dates.map((date) => {
+      const key = toDateKey(date);
+
+      return expenses
+        .filter((expense) => expense.expense_date === key)
+        .reduce(
+          (sum, expense) =>
+            sum + Number(expense.amount || 0),
+          0
+        );
     });
 
-    return;
+    analysisChart = new Chart(ctx, {
+      type: 'bar',
+      plugins: [ChartDataLabels],
+
+      data: {
+        labels,
+
+        datasets: [
+          getGradientDataset(
+            ctx,
+            'Daily Expense',
+            totals,
+            colors
+          )
+        ]
+      },
+
+      options: getBarOptions(colors)
+    });
   }
 
-  title.textContent =
-    currentPreset === 'week'
-      ? 'Weekly Expense Trend'
-      : currentPreset === 'today'
-      ? 'Today Expense Trend'
-      : 'Custom Expense Trend';
+  // -------------------------------
+  // YEAR / ALL CHART
+  // Year-wise comparison
+  // -------------------------------
 
-  analysisChart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: data.labels,
-      datasets: [{
-        label: 'Expenses',
-        data: data.values,
-        borderColor: colors.line,
-        backgroundColor: colors.line + '33',
-        fill: true,
-        tension: 0.3
-      }]
-    },
-    options: Utils.getChartOptions(colors)
-  });
-}
+  function renderYearChart(colors) {
+    const ctx = document.getElementById('analysis-chart');
+    const title = document.getElementById('general-chart-title');
+
+    if (!ctx) return;
+
+    destroyAnalysisChart();
+
+    if (title) {
+      title.textContent = 'Year-wise Expense Comparison';
+    }
+
+    const yearMap = new Map();
+
+    allExpenses.forEach((expense) => {
+      if (!expense.expense_date) return;
+
+      const year = expense.expense_date.substring(0, 4);
+      const amount = Number(expense.amount || 0);
+
+      yearMap.set(
+        year,
+        (yearMap.get(year) || 0) + amount
+      );
+    });
+
+    const years = [...yearMap.keys()].sort();
+
+    const totals = years.map((year) =>
+      yearMap.get(year)
+    );
+
+    analysisChart = new Chart(ctx, {
+      type: 'bar',
+      plugins: [ChartDataLabels],
+
+      data: {
+        labels: years,
+
+        datasets: [
+          getGradientDataset(
+            ctx,
+            'Yearly Expense',
+            totals,
+            colors
+          )
+        ]
+      },
+
+      options: getBarOptions(colors)
+    });
+  }
+
+  // -------------------------------
+  // CUSTOM DATE CHART
+  // -------------------------------
+
+  function renderCustomChart(expenses, colors) {
+    const ctx = document.getElementById('analysis-chart');
+    const title = document.getElementById('general-chart-title');
+
+    if (!ctx) return;
+
+    destroyAnalysisChart();
+
+    if (title) {
+      title.textContent =
+        'Custom Date Range — Daily Expenses';
+    }
+
+    const dailyMap = new Map();
+
+    expenses.forEach((expense) => {
+      const date = expense.expense_date;
+
+      if (!date) return;
+
+      dailyMap.set(
+        date,
+        (dailyMap.get(date) || 0) +
+          Number(expense.amount || 0)
+      );
+    });
+
+    const dates = [...dailyMap.keys()].sort();
+
+    const labels = dates.map((date) =>
+      parseLocalDate(date).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short'
+      })
+    );
+
+    const totals = dates.map((date) =>
+      dailyMap.get(date)
+    );
+
+    analysisChart = new Chart(ctx, {
+      type: 'bar',
+      plugins: [ChartDataLabels],
+
+      data: {
+        labels,
+
+        datasets: [
+          getGradientDataset(
+            ctx,
+            'Daily Expense',
+            totals,
+            colors
+          )
+        ]
+      },
+
+      options: getBarOptions(colors)
+    });
+  }
+
+  // -------------------------------
+  // MONTH CHARTS
+  // Existing monthly charts
+  // -------------------------------
+
+  function renderMonthCharts(expenses, colors) {
+    const barCtx =
+      document.getElementById('month-bar-chart');
+
+    const lineCtx =
+      document.getElementById('month-line-chart');
+
+    if (!barCtx || !lineCtx) return;
+
+    destroyMonthCharts();
+
+    const daily = Utils.getDailyChartData(expenses);
+
+    monthLineChart = new Chart(lineCtx, {
+      type: 'line',
+      plugins: [ChartDataLabels],
+
+      data: {
+        labels: daily.labels,
+
+        datasets: [{
+          label: 'Daily Expense',
+          data: daily.values,
+          borderColor: colors.line,
+          backgroundColor: colors.line + '22',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 5,
+          pointHoverRadius: 7
+        }]
+      },
+
+      options: {
+        ...Utils.getChartOptions(colors),
+
+        plugins: {
+          ...Utils.getChartOptions(colors).plugins,
+
+          datalabels: {
+            anchor: 'end',
+            align: 'top',
+            color: colors.text,
+
+            font: {
+              size: 9,
+              weight: 'bold'
+            },
+
+            formatter: (value) => value
+          }
+        }
+      }
+    });
+
+    const months =
+      Utils.getMonthlyChartData(allExpenses);
+
+    monthBarChart = new Chart(barCtx, {
+      type: 'bar',
+      plugins: [ChartDataLabels],
+
+      data: {
+        labels: months.map((month) => month.label),
+
+        datasets: [{
+          label: 'Monthly Expense',
+          data: months.map((month) => month.total),
+
+          backgroundColor: (context) =>
+            getGradient(
+              context.chart.ctx,
+              context.chart.chartArea,
+              colors
+            ),
+
+          borderColor: colors.line,
+          borderRadius: 6
+        }]
+      },
+
+      options: getBarOptions(colors)
+    });
+  }
+
+  // -------------------------------
+  // DETAILED REPORT
+  // -------------------------------
+
   function renderDetailedReport(expenses) {
-  const container = document.getElementById('report-container');
-  const summary = document.getElementById('report-summary');
+    const container =
+      document.getElementById('report-container');
 
-  if (!container) return;
+    const summary =
+      document.getElementById('report-summary');
 
-  container.innerHTML = '';
+    if (!container) return;
 
-  if (expenses.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <p>No expenses found.</p>
-      </div>
-    `;
-    return;
-  }
+    container.innerHTML = '';
 
-  // YEAR REPORT
-  if (currentPreset === 'year') {
-    const total = Utils.sumExpenses(expenses);
-
-    container.innerHTML = `
-      <div class="report-group">
-
-        <div class="report-group-header">
-          <span>${new Date().getFullYear()}</span>
-          <span>${Utils.formatCurrency(total)}</span>
+    if (expenses.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <p>No expenses found.</p>
         </div>
+      `;
 
-        ${expenses.map(item => `
-          <div class="report-row">
-            <span>
-              ${Utils.formatDate(item.expense_date)}
-              - ${item.name}
-            </span>
+      if (summary) summary.textContent = '0 records';
 
-            <span>
-              ${Utils.formatCurrency(item.amount)}
-            </span>
-          </div>
-        `).join('')}
-
-        <div class="report-total">
-          <span>Total</span>
-          <span>${Utils.formatCurrency(total)}</span>
-        </div>
-
-      </div>
-    `;
-
-    if (summary) {
-      summary.textContent =
-        `${expenses.length} records | ${Utils.formatCurrency(total)}`;
+      return;
     }
 
-    return;
-  }
+    // YEAR REPORT
+    if (currentPreset === 'year') {
+      const total = Utils.sumExpenses(expenses);
 
-  // MONTH REPORT
-  if (currentPreset === 'month') {
-    const total = Utils.sumExpenses(expenses);
+      container.innerHTML = `
+        <div class="report-group">
 
-    const firstDate = new Date(dateFrom + 'T00:00:00');
-
-    container.innerHTML = `
-      <div class="report-group">
-
-        <div class="report-group-header">
-          <span>
-            ${firstDate.toLocaleDateString('en-IN', {
-              month: 'long',
-              year: 'numeric'
-            })}
-          </span>
-
-          <span>${Utils.formatCurrency(total)}</span>
-        </div>
-
-        ${expenses.map(item => `
-          <div class="report-row">
-            <span>
-              ${new Date(item.expense_date + 'T00:00:00')
-                .toLocaleDateString('en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric'
-                })}
-              - ${item.name}
-            </span>
-
-            <span>${Utils.formatCurrency(item.amount)}</span>
+          <div class="report-group-header">
+            <span>${new Date().getFullYear()}</span>
+            <span>${Utils.formatCurrency(total)}</span>
           </div>
-        `).join('')}
 
-        <div class="report-total">
-          <span>Total</span>
-          <span>${Utils.formatCurrency(total)}</span>
+          ${expenses.map((item) => `
+            <div class="report-row">
+              <span>
+                ${Utils.formatDate(item.expense_date)}
+                - ${item.name}
+              </span>
+
+              <span>
+                ${Utils.formatCurrency(item.amount)}
+              </span>
+            </div>
+          `).join('')}
+
+          <div class="report-total">
+            <span>Total</span>
+            <span>${Utils.formatCurrency(total)}</span>
+          </div>
+
         </div>
+      `;
 
-      </div>
-    `;
+      if (summary) {
+        summary.textContent =
+          `${expenses.length} records | ${Utils.formatCurrency(total)}`;
+      }
 
-    if (summary) {
-      summary.textContent =
-        `${expenses.length} records | ${Utils.formatCurrency(total)}`;
+      return;
     }
 
-    return;
-  }
+    // MONTH REPORT
+    if (currentPreset === 'month') {
+      const total = Utils.sumExpenses(expenses);
+      const firstDate = parseLocalDate(dateFrom);
 
-  // CUSTOM DATE HEADER
-  if (currentPreset === 'custom' && dateFrom && dateTo) {
+      container.innerHTML = `
+        <div class="report-group">
+
+          <div class="report-group-header">
+            <span>
+              ${firstDate.toLocaleDateString('en-IN', {
+                month: 'long',
+                year: 'numeric'
+              })}
+            </span>
+
+            <span>${Utils.formatCurrency(total)}</span>
+          </div>
+
+          ${expenses.map((item) => `
+            <div class="report-row">
+              <span>
+                ${parseLocalDate(item.expense_date)
+                  .toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                  })}
+                - ${item.name}
+              </span>
+
+              <span>${Utils.formatCurrency(item.amount)}</span>
+            </div>
+          `).join('')}
+
+          <div class="report-total">
+            <span>Total</span>
+            <span>${Utils.formatCurrency(total)}</span>
+          </div>
+
+        </div>
+      `;
+
+      if (summary) {
+        summary.textContent =
+          `${expenses.length} records | ${Utils.formatCurrency(total)}`;
+      }
+
+      return;
+    }
+
+    // CUSTOM DATE HEADER
+    if (currentPreset === 'custom' && dateFrom && dateTo) {
+      container.insertAdjacentHTML(
+        'beforeend',
+        `
+          <div class="report-group">
+            <div class="report-group-header">
+              <span>
+                From: ${Utils.formatDate(dateFrom)}
+                &nbsp;&nbsp; | &nbsp;&nbsp;
+                To: ${Utils.formatDate(dateTo)}
+              </span>
+            </div>
+          </div>
+        `
+      );
+    }
+
+    const groups = {};
+
+    expenses.forEach((expense) => {
+      let key;
+
+      const date = parseLocalDate(expense.expense_date);
+
+      const dayName = date.toLocaleDateString('en-IN', {
+        weekday: 'long'
+      });
+
+      const dateText =
+        Utils.formatDate(expense.expense_date);
+
+      if (currentPreset === 'week') {
+        key = `${dayName} ${dateText}`;
+      } else {
+        key = dateText;
+      }
+
+      if (!groups[key]) groups[key] = [];
+
+      groups[key].push(expense);
+    });
+
+    let grandTotal = 0;
+
+    Object.entries(groups).forEach(([groupName, items]) => {
+      const groupTotal = items.reduce(
+        (sum, item) =>
+          sum + Number(item.amount),
+        0
+      );
+
+      grandTotal += groupTotal;
+
+      const html = `
+        <div class="report-group">
+
+          <div class="report-group-header">
+            <span>${groupName}</span>
+            <span>${Utils.formatCurrency(groupTotal)}</span>
+          </div>
+
+          ${items.map((item) => `
+            <div class="report-row">
+              <span>${item.name}</span>
+              <span>${Utils.formatCurrency(item.amount)}</span>
+            </div>
+          `).join('')}
+
+          <div class="report-total">
+            <span>Total</span>
+            <span>${Utils.formatCurrency(groupTotal)}</span>
+          </div>
+
+        </div>
+      `;
+
+      container.insertAdjacentHTML('beforeend', html);
+    });
+
     container.insertAdjacentHTML(
       'beforeend',
       `
-      <div class="report-group">
-        <div class="report-group-header">
-          <span>
-            From: ${Utils.formatDate(dateFrom)}
-            &nbsp;&nbsp; | &nbsp;&nbsp;
-            To: ${Utils.formatDate(dateTo)}
-          </span>
+        <div class="report-group">
+          <div class="report-total">
+            <span>Grand Total</span>
+            <span>${Utils.formatCurrency(grandTotal)}</span>
+          </div>
         </div>
-      </div>
       `
     );
-  }
 
-  const groups = {};
-
-  expenses.forEach((expense) => {
-    let key;
-
-    const d = new Date(expense.expense_date + 'T00:00:00');
-
-    const dayName = d.toLocaleDateString('en-IN', {
-      weekday: 'long'
-    });
-
-    const dateText = Utils.formatDate(expense.expense_date);
-
-    if (currentPreset === 'week') {
-      key = `${dayName} ${dateText}`;
-    } else if (currentPreset === 'today') {
-      key = dateText;
-    } else if (currentPreset === 'custom') {
-      key = dateText;
-    } else {
-      key = dateText;
+    if (summary) {
+      summary.textContent =
+        `${expenses.length} records | ${Utils.formatCurrency(grandTotal)}`;
     }
-
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(expense);
-  });
-
-  let grandTotal = 0;
-
-  Object.entries(groups).forEach(([groupName, items]) => {
-    const groupTotal = items.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0
-    );
-
-    grandTotal += groupTotal;
-
-    const html = `
-      <div class="report-group">
-        <div class="report-group-header">
-          <span>${groupName}</span>
-          <span>${Utils.formatCurrency(groupTotal)}</span>
-        </div>
-
-        ${items.map(item => `
-          <div class="report-row">
-            <span>${item.name}</span>
-            <span>${Utils.formatCurrency(item.amount)}</span>
-          </div>
-        `).join('')}
-
-        <div class="report-total">
-          <span>Total</span>
-          <span>${Utils.formatCurrency(groupTotal)}</span>
-        </div>
-      </div>
-    `;
-
-    container.insertAdjacentHTML('beforeend', html);
-  });
-
-  container.insertAdjacentHTML(
-    'beforeend',
-    `
-    <div class="report-group">
-      <div class="report-total">
-        <span>Grand Total</span>
-        <span>${Utils.formatCurrency(grandTotal)}</span>
-      </div>
-    </div>
-    `
-  );
-
-  if (summary) {
-    summary.textContent =
-      `${expenses.length} records | ${Utils.formatCurrency(grandTotal)}`;
   }
-}
-  
+
+  // -------------------------------
+  // EXPORT SUPPORT
+  // -------------------------------
+
   function getFilteredExpenses() {
     return filteredExpenses;
   }
@@ -464,13 +873,22 @@ function renderMonthCharts(expenses, colors) {
       from: dateFrom,
       to: dateTo,
       preset: currentPreset,
-      presetLabel: Utils.getFilterLabel(currentPreset, dateFrom, dateTo),
+      presetLabel: Utils.getFilterLabel(
+        currentPreset,
+        dateFrom,
+        dateTo
+      )
     };
   }
+
+  // -------------------------------
+  // FILTER CONTROLS
+  // -------------------------------
 
   function setPreset(preset) {
     currentPreset = preset;
     updateFilterUI();
+
     if (preset !== 'custom') {
       fetchAndRender();
     }
@@ -478,37 +896,51 @@ function renderMonthCharts(expenses, colors) {
 
   function clearFilters() {
     currentPreset = 'all';
+
     document.getElementById('date-from').value = '';
     document.getElementById('date-to').value = '';
+
     updateFilterUI();
     fetchAndRender();
   }
 
   async function init() {
     Nav.render('reports');
+
     await Auth.initAppPage();
 
     document.querySelectorAll('.filter-chip').forEach((chip) => {
-      chip.addEventListener('click', () => setPreset(chip.dataset.preset));
+      chip.addEventListener('click', () => {
+        setPreset(chip.dataset.preset);
+      });
     });
 
-    document.getElementById('apply-filter-btn')?.addEventListener('click', () => {
-      currentPreset = 'custom';
-      updateFilterUI();
-      fetchAndRender();
-    });
+    document
+      .getElementById('apply-filter-btn')
+      ?.addEventListener('click', () => {
+        currentPreset = 'custom';
+        updateFilterUI();
+        fetchAndRender();
+      });
 
-    document.getElementById('clear-filter-btn')?.addEventListener('click', clearFilters);
+    document
+      .getElementById('clear-filter-btn')
+      ?.addEventListener('click', clearFilters);
 
     document.addEventListener('themechange', () => {
       renderCharts(filteredExpenses);
     });
 
     updateFilterUI();
+
     await fetchAndRender();
   }
 
-  return { init, getFilteredExpenses, getExportContext };
+  return {
+    init,
+    getFilteredExpenses,
+    getExportContext
+  };
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
