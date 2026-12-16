@@ -1,171 +1,291 @@
+
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vault Expenses | FinNest</title>
 
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>FinNest - Personal Vault</title>
-
-    <link rel="stylesheet" href="css/variables.css">
-    <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/vault.css">
 
 </head>
-
 <body>
+  <div class="view">
+    <main class="container page-content">
 
-<div id="loading-overlay" class="loading-overlay hidden">
-    <div class="spinner"></div>
-</div>
+      <header class="page-header vault-page-header">
+        <div>
+          <a href="personal-vault.html" class="vault-back">← Back to Personal Vault</a>
+          <h1 id="vault-title">Loading Vault...</h1>
+          <p>Manage and track expenses in this vault.</p>
+        </div>
 
-<div id="app-nav"></div>
-
-<main class="page-content container">
-
-    <div class="page-header">
-
-        <h1 id="vault-title">Loading...</h1>
-
-        <p>Private Expense Collection</p>
-
-    </div>
-
-    <!-- Add Expense -->
-
-    <section class="card">
-
-        <h2>Add Expense</h2>
-
-        <form id="expense-form" class="expense-form">
-
-            <input
-                id="expense-name"
-                type="text"
-                placeholder="Expense Name"
-                required>
-
-            <input
-                id="expense-amount"
-                type="number"
-                placeholder="Amount"
-                required>
-            
-            <input
-                type="date"
-                id="expense-date"
-                required>
-
-            <textarea
-                id="expense-description"
-                placeholder="Description"></textarea>
-
-            <button
-                class="btn btn-primary"
-                type="submit">
-
-                Add Expense
-
-            </button>
-
-        </form>
-
-    </section>
-
-    <br>
-
-    <!-- Total -->
-
-    <section class="card">
-
-    <div class="expense-total">
-
-        <span>Grand Total</span>
-
-        <strong id="vault-total">₹0.00</strong>
-
-    </div>
-
-    </section>
-
-    <br>
-
-    <!-- Expense List -->
-
-    <section class="card">
-
-    <div class="history-header">
-
-        <h2>Expense History</h2>
-
-        <button
-            id="download-pdf"
-            class="btn btn-secondary">
-
+        <div class="vault-header-actions">
+          <button class="btn btn-secondary" id="summary-open">
+            Quick Summary
+          </button>
+          <button class="btn btn-secondary" id="download-pdf">
             Download PDF
+          </button>
+          <button class="btn btn-primary" id="add-expense-btn">
+            + Add Expense
+          </button>
+        </div>
+      </header>
 
-        </button>
+      <!-- Summary -->
+      <section class="summary-grid vault-summary-grid">
+        <article class="summary-card highlight">
+          <div class="summary-label">Total Amount</div>
+          <div class="summary-value" id="vault-total">₹0.00</div>
+        </article>
 
-    </div>
+        <article class="summary-card">
+          <div class="summary-label">Transactions</div>
+          <div class="summary-value" id="vault-count">0</div>
+        </article>
 
-    <table class="vault-table">
+        <article class="summary-card">
+          <div class="summary-label">Average Expense</div>
+          <div class="summary-value" id="vault-average">₹0.00</div>
+        </article>
+      </section>
 
+      <!-- Search -->
+      <section class="toolbar vault-toolbar">
+        <div class="toolbar-group">
+          <label for="search-input">Search expenses</label>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Search name or description..."
+          >
+        </div>
+      </section>
+
+      <!-- Date filters -->
+      <section class="filter-bar vault-filter-bar">
+        <div class="filter-chips">
+          <button class="filter-chip active" data-preset="all">All</button>
+          <button class="filter-chip" data-preset="today">Today</button>
+          <button class="filter-chip" data-preset="week">This Week</button>
+          <button class="filter-chip" data-preset="month">This Month</button>
+          <button class="filter-chip" data-preset="year">This Year</button>
+          <button class="filter-chip" data-preset="custom">Custom Range</button>
+        </div>
+
+        <div class="filter-dates hidden" id="custom-date-filters">
+          <div class="filter-group">
+            <label for="date-from">From</label>
+            <input type="date" id="date-from">
+          </div>
+
+          <div class="filter-group">
+            <label for="date-to">To</label>
+            <input type="date" id="date-to">
+          </div>
+
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" id="apply-date-filter">
+              Apply
+            </button>
+            <button class="btn btn-secondary btn-sm" id="clear-date-filter">
+              Clear
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Expense history -->
+      <section class="expenses-section vault-expenses-section">
+        <div class="section-header">
+          <h2>Expense History</h2>
+          <span class="expense-count" id="expense-count">0 expenses</span>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="expenses-table vault-expenses-table">
             <thead>
-
-            <tr>
-
+              <tr>
                 <th>Date</th>
-
-                <th>Name</th>
-
+                <th>Expense</th>
                 <th>Amount</th>
-
                 <th>Description</th>
-
-                <th>Action</th>
-
-            </tr>
-
+                <th>Actions</th>
+              </tr>
             </thead>
-
-            <tbody id="expense-list">
-
-                <tr>
-
-                    <td colspan="5"
-                        style="text-align:center">
-
-                        No Expenses
-
-                    </td>
-
-                </tr>
-
+            <tbody id="expenses-tbody">
+              <tr>
+                <td colspan="5" class="text-center">Loading expenses...</td>
+              </tr>
             </tbody>
+          </table>
+        </div>
 
-        </table>
+        <div class="expense-cards" id="expense-cards"></div>
 
-    </section>
+        <div class="empty-state hidden" id="empty-state">
+          <div class="empty-state-icon">📂</div>
+          <p id="empty-state-message">No expenses found.</p>
+        </div>
+      </section>
 
-</main>
+    </main>
+  </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Add / Edit modal -->
+  <div class="modal-overlay hidden" id="expense-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title">Add Expense</h2>
+        <button class="btn btn-ghost" id="modal-close" type="button" aria-label="Close">✕</button>
+      </div>
 
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+      <form id="expense-form">
+        <div class="modal-body">
+          <input type="hidden" id="expense-id">
 
-<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable"></script>
+          <div class="form-group">
+            <label for="expense-name">Expense Name *</label>
+            <input type="text" id="expense-name" maxlength="120" required>
+          </div>
 
-<script src="js/config.js"></script>
-<script src="js/supabase-client.js"></script>
-<script src="js/app.js"></script>
-<script src="js/theme.js"></script>
-<script src="js/utils.js"></script>
-<script src="js/auth-guard.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/nav.js"></script>
-<script src="js/vault.js"></script>
+          <div class="form-group">
+            <label for="expense-amount">Amount (₹) *</label>
+            <input type="number" id="expense-amount" min="0.01" step="0.01" required>
+          </div>
 
+          <div class="form-group">
+            <label for="expense-date">Expense Date *</label>
+            <input type="date" id="expense-date" required>
+          </div>
+
+          <div class="form-group">
+            <label for="expense-description">Description</label>
+            <textarea id="expense-description" maxlength="1000" placeholder="Optional description"></textarea>
+          </div>
+
+          <p class="form-error hidden" id="expense-form-error"></p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="expense-save-btn">Save Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- View modal -->
+  <div class="modal-overlay hidden" id="view-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="view-name">
+      <div class="modal-header">
+        <h2>Expense Details</h2>
+        <button class="btn btn-ghost" id="view-modal-close" type="button">✕</button>
+      </div>
+
+      <div class="modal-body view-detail">
+        <div class="view-detail-row">
+          <span class="view-detail-label">Expense</span>
+          <span class="view-detail-value" id="view-name"></span>
+        </div>
+        <div class="view-detail-row">
+          <span class="view-detail-label">Amount</span>
+          <span class="view-detail-value amount" id="view-amount"></span>
+        </div>
+        <div class="view-detail-row">
+          <span class="view-detail-label">Date</span>
+          <span class="view-detail-value" id="view-date"></span>
+        </div>
+        <div class="view-detail-row">
+          <span class="view-detail-label">Description</span>
+          <span class="view-detail-value" id="view-description"></span>
+        </div>
+        <div class="view-detail-row">
+          <span class="view-detail-label">Created</span>
+          <span class="view-detail-value" id="view-created"></span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="view-modal-close-btn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete confirmation -->
+  <div class="modal-overlay hidden" id="delete-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+      <div class="modal-header">
+        <h2 id="delete-title">Delete Expense</h2>
+        <button class="btn btn-ghost" id="delete-modal-close" type="button">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="confirm-message">
+          Are you sure you want to delete
+          <strong id="delete-expense-name"></strong>?
+          This action cannot be undone.
+        </p>
+        <p class="form-error hidden" id="delete-error"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="delete-cancel" type="button">Cancel</button>
+        <button class="btn btn-danger" id="delete-confirm" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick summary popup -->
+  <div class="modal-overlay hidden" id="summary-modal">
+    <div class="modal vault-summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+      <div class="modal-header">
+        <h2 id="summary-title">Filtered Summary</h2>
+        <button class="btn btn-ghost" id="summary-close" type="button">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="vault-popup-stats">
+          <div>
+            <span>Total Amount</span>
+            <strong id="popup-total">₹0.00</strong>
+          </div>
+          <div>
+            <span>Transactions</span>
+            <strong id="popup-count">0</strong>
+          </div>
+          <div>
+            <span>Average Expense</span>
+            <strong id="popup-average">₹0.00</strong>
+          </div>
+        </div>
+
+        <h3 class="vault-recent-heading">Recent Expenses</h3>
+        <ul class="recent-list" id="popup-recent-list"></ul>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="summary-close-btn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth-guard.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/vault.js"></script>
 </body>
-
 </html>
