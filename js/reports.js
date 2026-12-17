@@ -300,9 +300,10 @@ const Reports = (() => {
     }
   }
 
+
   // -------------------------------
   // TODAY CHART
-  // Yesterday / Today / Tomorrow
+  // Day Before Yesterday / Yesterday / Today
   // -------------------------------
 
   function renderTodayChart(colors) {
@@ -315,22 +316,22 @@ const Reports = (() => {
 
     if (title) {
       title.textContent =
-        'Yesterday • Today • Tomorrow Expenses';
+        'Last 3 Days Expenses';
     }
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     const dates = [
+      addDays(today, -2),
       addDays(today, -1),
-      today,
-      addDays(today, 1)
+      today
     ];
 
     const labels = [
+      'Day Before Yesterday',
       'Yesterday',
-      'Today',
-      'Tomorrow'
+      'Today'
     ];
 
     const totals = dates.map((date) => {
@@ -365,6 +366,7 @@ const Reports = (() => {
       options: getBarOptions(colors)
     });
   }
+
 
   // -------------------------------
   // WEEK CHART
