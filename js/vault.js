@@ -8,6 +8,9 @@ const Vault = (() => {
   let selectedPreset = "all";
   let pendingDeleteId = null;
 
+  // Temporary selection only. Nothing here changes the database.
+  let selectedExpenseIds = new Set();
+
   const $ = (id) => document.getElementById(id);
 
   function todayString() {
@@ -130,6 +133,16 @@ const Vault = (() => {
     if (error) throw error;
 
     allExpenses = data || [];
+
+    // Remove IDs that no longer exist, for example after a real deletion.
+    const existingIds = new Set(
+      allExpenses.map(exp => String(exp.id))
+    );
+
+    selectedExpenseIds = new Set(
+      [...selectedExpenseIds].filter(id => existingIds.has(id))
+    );
+
     applyFilters();
   }
 
@@ -166,6 +179,157 @@ const Vault = (() => {
 
     renderExpenses();
     updateSummary();
+    updateSelectionPanel();
+  }
+
+  // Creates the temporary analysis panel without editing your HTML or CSS files.
+  function createSelectionPanel() {
+    if ($("vault-selection-panel")) return;
+
+    const anchor =
+      $("expenses-tbody")?.closest(".vault-expenses-section") ||
+      $("expenses-tbody")?.closest("section") ||
+      $("expenses-tbody")?.parentElement?.parentElement;
+
+    if (!anchor) {
+      console.warn("Could not find the expenses section for the selection panel.");
+      return;
+    }
+
+    const panel = document.createElement("section");
+    panel.id = "vault-selection-panel";
+    panel.style.cssText = `
+      display:none;
+      margin:16px 0;
+      padding:18px;
+      border:1px solid var(--border-color, #ddd);
+      border-radius:12px;
+      background:var(--card-bg, #fff);
+    `;
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0 0 5px;">📊 Expense Selection Analysis</h3>
+          <p style="margin:0;font-size:13px;opacity:.75;">
+            Temporary analysis only. Your original expenses are unchanged.
+          </p>
+        </div>
+        <button type="button" id="selection-clear"
+          class="btn btn-secondary btn-sm">
+          Clear Selection
+        </button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:16px 0;">
+        <div style="padding:12px;border-radius:8px;background:var(--bg-secondary,#f3f4f6);">
+          <small>Selected Total</small>
+          <strong id="selection-total" style="display:block;margin-top:5px;">₹0.00</strong>
+        </div>
+        <div style="padding:12px;border-radius:8px;background:var(--bg-secondary,#f3f4f6);">
+          <small>Selected Expenses</small>
+          <strong id="selection-count" style="display:block;margin-top:5px;">0</strong>
+        </div>
+        <div style="padding:12px;border-radius:8px;background:var(--bg-secondary,#f3f4f6);">
+          <small>Average Expense</small>
+          <strong id="selection-average" style="display:block;margin-top:5px;">₹0.00</strong>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <h4 style="margin:0 0 10px;">Spending Breakdown</h4>
+        <div id="selection-breakdown"></div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <h4 style="margin:0 0 10px;">Selected Expenses</h4>
+        <div id="selection-items"></div>
+      </div>
+    `;
+
+    anchor.parentNode.insertBefore(panel, anchor);
+  }
+
+  function getSelectedExpenses() {
+    return allExpenses.filter(exp =>
+      selectedExpenseIds.has(String(exp.id))
+    );
+  }
+
+  function updateSelectionPanel() {
+    const panel = $("vault-selection-panel");
+    if (!panel) return;
+
+    const selected = getSelectedExpenses();
+
+    if (!selected.length) {
+      panel.style.display = "none";
+      return;
+    }
+
+    panel.style.display = "block";
+
+    const total = selected.reduce(
+      (sum, exp) => sum + Number(exp.amount || 0),
+      0
+    );
+
+    const average = total / selected.length;
+
+    $("selection-total").textContent = formatCurrency(total);
+    $("selection-count").textContent = selected.length;
+    $("selection-average").textContent = formatCurrency(average);
+
+    // Group by expense name because the current expense schema has no category field.
+    const groups = {};
+
+    selected.forEach(exp => {
+      const name = String(exp.name || "Unnamed Expense");
+      groups[name] = (groups[name] || 0) + Number(exp.amount || 0);
+    });
+
+    const breakdown = Object.entries(groups)
+      .sort((a, b) => b[1] - a[1]);
+
+    const maxAmount = Math.max(
+      ...breakdown.map(item => item[1]),
+      1
+    );
+
+    $("selection-breakdown").innerHTML = breakdown.map(([name, amount]) => {
+      const percentage = Math.max(0, (amount / maxAmount) * 100);
+
+      return `
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:5px;">
+            <span>${escapeHtml(name)}</span>
+            <strong>${escapeHtml(formatCurrency(amount))}</strong>
+          </div>
+          <div style="height:8px;background:var(--bg-secondary,#e5e7eb);border-radius:20px;overflow:hidden;">
+            <div style="height:100%;width:${percentage}%;background:var(--primary-color,#2563eb);border-radius:20px;"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    $("selection-items").innerHTML = selected.map(exp => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border-color,#ddd);">
+        <div style="min-width:0;">
+          <strong>${escapeHtml(exp.name)}</strong>
+          <small style="display:block;opacity:.7;">
+            ${escapeHtml(formatDate(exp.expense_date))}
+          </small>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <strong>${escapeHtml(formatCurrency(exp.amount))}</strong>
+          <button type="button"
+            class="btn btn-secondary btn-sm"
+            data-selection-remove="${escapeHtml(exp.id)}">
+            Remove
+          </button>
+        </div>
+      </div>
+    `).join("");
   }
 
   function renderExpenses() {
@@ -192,48 +356,78 @@ const Vault = (() => {
 
     empty.classList.add("hidden");
 
-    tbody.innerHTML = filteredExpenses.map(exp => `
-      <tr>
-        <td>${escapeHtml(formatDate(exp.expense_date))}</td>
-        <td><strong>${escapeHtml(exp.name)}</strong></td>
-        <td class="vault-amount">${escapeHtml(formatCurrency(exp.amount))}</td>
-        <td>
-          <div class="vault-description" title="${escapeHtml(exp.description || "")}">
-            ${escapeHtml(exp.description || "-")}
+    tbody.innerHTML = filteredExpenses.map(exp => {
+      const isSelected = selectedExpenseIds.has(String(exp.id));
+
+      return `
+        <tr>
+          <td>${escapeHtml(formatDate(exp.expense_date))}</td>
+          <td>
+            <label style="display:flex;align-items:center;gap:8px;">
+              <input
+                type="checkbox"
+                class="expense-selection-checkbox"
+                data-selection-id="${escapeHtml(exp.id)}"
+                ${isSelected ? "checked" : ""}
+                aria-label="Select ${escapeHtml(exp.name)}">
+              <strong>${escapeHtml(exp.name)}</strong>
+            </label>
+          </td>
+          <td class="vault-amount">${escapeHtml(formatCurrency(exp.amount))}</td>
+          <td>
+            <div class="vault-description" title="${escapeHtml(exp.description || "")}">
+              ${escapeHtml(exp.description || "-")}
+            </div>
+          </td>
+          <td>
+            <div class="vault-action-buttons">
+              <button class="btn btn-secondary btn-sm" data-action="view" data-id="${escapeHtml(exp.id)}">View</button>
+              <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(exp.id)}">Edit</button>
+              <button class="btn btn-danger btn-sm" data-action="delete" data-id="${escapeHtml(exp.id)}">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    cards.innerHTML = filteredExpenses.map(exp => {
+      const isSelected = selectedExpenseIds.has(String(exp.id));
+
+      return `
+        <article class="expense-card vault-card">
+          <div style="margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:8px;">
+              <input
+                type="checkbox"
+                class="expense-selection-checkbox"
+                data-selection-id="${escapeHtml(exp.id)}"
+                ${isSelected ? "checked" : ""}
+                aria-label="Select ${escapeHtml(exp.name)}">
+              Select for analysis
+            </label>
           </div>
-        </td>
-        <td>
-          <div class="vault-action-buttons">
+
+          <div class="expense-card-header">
+            <div class="expense-card-name">${escapeHtml(exp.name)}</div>
+            <div class="expense-card-amount">${escapeHtml(formatCurrency(exp.amount))}</div>
+          </div>
+
+          <div class="expense-card-meta">
+            ${escapeHtml(formatDate(exp.expense_date))}
+          </div>
+
+          <div class="vault-mobile-description">
+            ${escapeHtml(exp.description || "No description")}
+          </div>
+
+          <div class="vault-card-actions">
             <button class="btn btn-secondary btn-sm" data-action="view" data-id="${escapeHtml(exp.id)}">View</button>
             <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(exp.id)}">Edit</button>
             <button class="btn btn-danger btn-sm" data-action="delete" data-id="${escapeHtml(exp.id)}">Delete</button>
           </div>
-        </td>
-      </tr>
-    `).join("");
-
-    cards.innerHTML = filteredExpenses.map(exp => `
-      <article class="expense-card vault-card">
-        <div class="expense-card-header">
-          <div class="expense-card-name">${escapeHtml(exp.name)}</div>
-          <div class="expense-card-amount">${escapeHtml(formatCurrency(exp.amount))}</div>
-        </div>
-
-        <div class="expense-card-meta">
-          ${escapeHtml(formatDate(exp.expense_date))}
-        </div>
-
-        <div class="vault-mobile-description">
-          ${escapeHtml(exp.description || "No description")}
-        </div>
-
-        <div class="vault-card-actions">
-          <button class="btn btn-secondary btn-sm" data-action="view" data-id="${escapeHtml(exp.id)}">View</button>
-          <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(exp.id)}">Edit</button>
-          <button class="btn btn-danger btn-sm" data-action="delete" data-id="${escapeHtml(exp.id)}">Delete</button>
-        </div>
-      </article>
-    `).join("");
+        </article>
+      `;
+    }).join("");
   }
 
   function updateSummary() {
@@ -412,6 +606,7 @@ const Vault = (() => {
 
       if (error) throw error;
 
+      selectedExpenseIds.delete(String(pendingDeleteId));
       pendingDeleteId = null;
       hideModal("delete-modal");
       await fetchExpenses();
@@ -536,12 +731,57 @@ const Vault = (() => {
     if (action === "delete") openDeleteModal(id);
   }
 
+  function handleSelectionChange(event) {
+    const checkbox = event.target.closest("[data-selection-id]");
+    if (!checkbox) return;
+
+    const id = String(checkbox.dataset.selectionId);
+
+    if (checkbox.checked) {
+      selectedExpenseIds.add(id);
+    } else {
+      selectedExpenseIds.delete(id);
+    }
+
+    // Re-render both desktop and mobile lists so checkboxes stay synchronized.
+    renderExpenses();
+    updateSelectionPanel();
+  }
+
+  function handleSelectionPanelClick(event) {
+    const removeButton = event.target.closest("[data-selection-remove]");
+
+    if (removeButton) {
+      selectedExpenseIds.delete(
+        String(removeButton.dataset.selectionRemove)
+      );
+
+      renderExpenses();
+      updateSelectionPanel();
+      return;
+    }
+
+    if (event.target.closest("#selection-clear")) {
+      selectedExpenseIds.clear();
+      renderExpenses();
+      updateSelectionPanel();
+    }
+  }
+
   function bindEvents() {
     $("add-expense-btn").addEventListener("click", openAddModal);
     $("expense-form").addEventListener("submit", saveExpense);
 
     $("expenses-tbody").addEventListener("click", handleExpenseAction);
     $("expense-cards").addEventListener("click", handleExpenseAction);
+
+    $("expenses-tbody").addEventListener("change", handleSelectionChange);
+    $("expense-cards").addEventListener("change", handleSelectionChange);
+
+    $("vault-selection-panel").addEventListener(
+      "click",
+      handleSelectionPanelClick
+    );
 
     $("search-input").addEventListener("input", applyFilters);
 
@@ -615,7 +855,10 @@ const Vault = (() => {
       currentUser = authData.user;
 
       await loadVault();
+
+      createSelectionPanel();
       bindEvents();
+
       await fetchExpenses();
 
       $("expense-date").value = todayString();
